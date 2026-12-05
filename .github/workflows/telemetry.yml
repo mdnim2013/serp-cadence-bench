@@ -9,7 +9,7 @@ on:
       partition_id:
         description: 'Partition ID (1-4)'
         required: false
-        default: '2'
+        default: '1'
       time_window:
         description: 'Time window (now 4-H, now 1-d, now 7-d)'
         required: false
@@ -35,7 +35,7 @@ concurrency:
 jobs:
   sample:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -55,11 +55,19 @@ jobs:
             npx playwright install chromium
           fi
 
+      - name: Restore Entity Cache
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: entity-cache-${{ github.repository }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            entity-cache-${{ github.repository }}-
+
       - name: Run Telemetry Sampler
         env:
           WP_ENDPOINT: ${{ secrets.WP_ENDPOINT }}
           INGEST_KEY: ${{ secrets.INGEST_KEY }}
-          PARTITION_ID: ${{ inputs.partition_id || '2' }}
+          PARTITION_ID: ${{ inputs.partition_id || '1' }}
           TOTAL_PARTITIONS: '4'
           TIME_WINDOW: ${{ inputs.time_window || 'now 1-d' }}
           GEOS: ${{ inputs.geos || 'GLOBAL,US,IN' }}
