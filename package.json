@@ -1,5 +1,5 @@
 {
-  "name": "serp-cadence-bench",
+  "name": "signal-drift-probe",
   "version": "1.0.0",
   "description": "Automated public search-interest telemetry and entity velocity sampler.",
   "type": "module",
