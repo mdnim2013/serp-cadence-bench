@@ -274,16 +274,41 @@ async function generateAnalystBrief(item, transcript, pulseB, pulseA, headlines)
   return null;
 }
 
+
+async function fetchWithRetry(url, options = {}, label = 'request', timeoutMs = 45000) {
+  const backoffMs = [3000, 8000, 15000];
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(url, {
+        ...options,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 429 && res.status !== 408)) {
+        return res;
+      }
+      lastErr = new Error(`${label} HTTP ${res.status}`);
+    } catch (err) {
+      lastErr = err;
+    }
+    if (attempt < 3) {
+      const wait = backoffMs[attempt - 1] || 8000;
+      console.warn(`[Enrichment] ${label} attempt ${attempt}/3 failed (${lastErr.message}); retrying in ${wait}ms...`);
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  }
+  throw lastErr;
+}
+
 async function main() {
   if (!WP_ENDPOINT) {
     console.error('Missing WP_ENDPOINT');
     process.exit(1);
   }
   const limit = Math.max(1, Math.min(25, Number(process.env.ENRICH_LIMIT || 10)));
-  const qRes = await fetch(`${WP_ENDPOINT}/wp-json/trendclip/v1/enrichment-queue?limit=${limit}`, {
+  const qRes = await fetchWithRetry(`${WP_ENDPOINT}/wp-json/trendclip/v1/enrichment-queue?limit=${limit}`, {
     headers: { 'X-TrendClip-Key': INGEST_KEY },
-    signal: AbortSignal.timeout(15000),
-  });
+  }, 'Queue fetch', 45000);
   if (!qRes.ok) {
     throw new Error(`Queue fetch failed: HTTP ${qRes.status}`);
   }
@@ -335,12 +360,11 @@ async function main() {
     return;
   }
 
-  const ingRes = await fetch(`${WP_ENDPOINT}/wp-json/trendclip/v1/enrichment-ingest`, {
+  const ingRes = await fetchWithRetry(`${WP_ENDPOINT}/wp-json/trendclip/v1/enrichment-ingest`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-TrendClip-Key': INGEST_KEY },
     body: JSON.stringify({ items: results }),
-    signal: AbortSignal.timeout(15000),
-  });
+  }, 'Ingest POST', 45000);
   const ingJson = await ingRes.json().catch(() => ({}));
   console.log('[Enrichment] Ingest result:', ingJson);
 }
