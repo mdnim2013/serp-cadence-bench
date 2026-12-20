@@ -8,7 +8,7 @@ on:
       limit:
         description: 'Max candidates to enrich in this run (1-10)'
         required: false
-        default: '6'
+        default: '12'
 
 concurrency:
   group: watch-page-enrichment
